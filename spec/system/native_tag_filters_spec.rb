@@ -189,5 +189,35 @@ RSpec.describe "Native Tag Filters" do
       expect(discovery.topic_list).to have_no_topic(out_of_scope_tag_topic)
       expect(discovery.topic_list).to have_no_topic(out_of_scope_category_topic)
     end
+
+    it "учитывает в /new только непрочитанные ответы в темах с выбранными тегами" do
+      SiteSetting.enable_unified_new = true
+      out_of_scope_topic = Fabricate(:read_topic, current_user: user, tags: [tag_1])
+      in_scope_topic = Fabricate(:read_topic, current_user: user, tags: [tag_1, tag_2])
+      [out_of_scope_topic, in_scope_topic].each do |read_topic|
+        TopicUser.change(
+          user.id,
+          read_topic.id,
+          notification_level: TopicUser.notification_levels[:tracking],
+        )
+      end
+
+      sign_in(user)
+      visit("/new?#{tags_query(tag_1.name, tag_2.name)}")
+      expect(discovery.topic_list).to have_no_topic(in_scope_topic)
+
+      Jobs.with_immediate_jobs do
+        create_post(topic: out_of_scope_topic, user: out_of_scope_topic.user)
+        create_post(topic: in_scope_topic, user: in_scope_topic.user)
+      end
+
+      try_until_success(reason: "обновления приходят через MessageBus") do
+        expect(page).to have_css(".show-more", text: /\b1\b.*new/)
+      end
+
+      find(".show-more").click
+      expect(discovery.topic_list).to have_topic(in_scope_topic)
+      expect(discovery.topic_list).to have_no_topic(out_of_scope_topic)
+    end
   end
 end

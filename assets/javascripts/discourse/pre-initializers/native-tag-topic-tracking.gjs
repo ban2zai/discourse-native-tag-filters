@@ -131,7 +131,10 @@ export default {
         }
 
         const unreadRecipients = ["all", "unread", "unseen"];
-        if (this.currentUser?.new_new_view_enabled) {
+        if (
+          this.currentUser?.unified_new_enabled ??
+          this.currentUser?.new_new_view_enabled
+        ) {
           unreadRecipients.push("new");
         }
 
