@@ -86,6 +86,50 @@ RSpec.describe "Native Tag Filters" do
       expect_tag_query("test-tag2")
     end
 
+    context "в объединенном списке «Новое»" do
+      before do
+        SiteSetting.enable_unified_new = true
+        sign_in(user)
+      end
+
+      %w[replies topics all].each do |tab_name|
+        it "сохраняет вкладку #{tab_name} при выборе и снятии последнего тега" do
+          active_tab = ".topics-replies-toggle.--#{tab_name}[aria-pressed='true']"
+          subset_query = tab_name == "all" ? {} : { "subset" => tab_name }
+          path = subset_query.empty? ? "/new" : "/new?subset=#{tab_name}"
+          visit(path)
+          expect(page).to have_css(active_tab)
+
+          tag_filter_chooser.select_row_by_name(tag_1.name)
+
+          try_until_success(reason: "переход после выбора тега") do
+            expect(current_uri.path).to eq("/new")
+            expect(current_query).to eq(
+              subset_query.merge("tags" => tag_1.name, "match_all_tags" => "true"),
+            )
+          end
+          expect(page).to have_css(active_tab)
+
+          tag_filter_chooser.unselect_by_name(tag_1.name)
+
+          expect(page).to have_current_path(path)
+          expect(page).to have_css(active_tab)
+        end
+      end
+
+      it "сохраняет теги при переходе из «Ответов» в «Последние» без subset" do
+        SiteSetting.top_menu = "latest|new"
+        visit("/new?subset=replies&#{tags_query(tag_1.name)}")
+        expect(page).to have_css(".topics-replies-toggle.--replies[aria-pressed='true']")
+
+        find("#navigation-bar li.nav-item_latest a[href*='match_all_tags=true']").click
+
+        expect(page).to have_current_path("/latest", ignore_query: true)
+        expect(current_query).to eq("tags" => tag_1.name, "match_all_tags" => "true")
+        expect(discovery.nav_item("latest")).to match_css(".active")
+      end
+    end
+
     it "preserves the category route when selecting tags from the chooser" do
       visit(category_filter_path)
 
