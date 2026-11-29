@@ -174,6 +174,10 @@ export function buildNativeTagFilterUrl({
     }
   });
 
+  if (normalizedFilter === "new" && present(queryParams.subset)) {
+    params.set("subset", queryParams.subset);
+  }
+
   const query = params.toString();
 
   return getURL(query ? `${path}?${query}` : path);
